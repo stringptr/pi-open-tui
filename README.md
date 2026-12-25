@@ -10,7 +10,7 @@ A cleaner, more informative terminal UI for the [Pi](https://pi.dev) coding agen
 
 - **Branded Pi header** — model, thinking level, working directory, and quick slash-command hints at a glance
 - **Responsive two-row footer** — directory, Git state, detected runtime, live timer, context usage, tokens, cost, and extension status, gracefully adapting to narrow terminals
-- **Framed editor** — block, steady or blinking bar, and steady or blinking underline cursor styles, built to play nicely with compatible custom editors from other extensions
+- **Framed editor** — block, steady or blinking bar, and steady or blinking underline cursor styles plus optional working animations (Waves, DNA helix, Snake, Cylon scanner), built to play nicely with compatible custom editors from other extensions
 - **Project & Git awareness** — detects 50+ runtimes and tracks detailed Git state (ahead/behind, staged, modified, untracked, stash, and detached HEAD)
 - **Turn telemetry** — end-of-run summary with TPS, TTFT, duration, stalls, token breakdown, and effective cost rate
 - **Thinking peek** — live 1- or 2-line preview of hidden reasoning while the model is thinking
@@ -65,7 +65,7 @@ Settings are saved to `open-tui.json` in Pi's agent directory (`~/.pi/agent` by 
 | Copy buttons (fullscreen) | General → Messages & tools | On (fullscreen only) |
 | Tool style | General → Messages & tools | Native |
 | Embed footer in border | General → Footer | Off |
-| Icons & cursor style | Appearance | Auto icons, block cursor |
+| Icons, cursor & working animation | Appearance | Auto icons, block cursor, default animation |
 | Footer fields & run stats | Footer / Run stats | Individually toggleable |
 
 Switching **Tool style** to **Compact** or **Minimal** reveals **Extension & MCP tools** underneath it; switching back to **Native** hides the child toggle without forgetting its saved value. For the full JSON schema, defaults, and tool exclusions, see the [configuration reference](./docs/configuration.md#english).

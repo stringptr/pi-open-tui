@@ -15,6 +15,7 @@ import {
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import { CURSOR_STYLES, TOOL_VIEW_MODES, type IconMode, type OpenTuiConfig, type SettingsLanguage, type ThinkingPeekLines } from "./config.ts";
+import { WORKING_ANIMATIONS, type WorkingAnimation } from "./working-animation.ts";
 
 interface SettingItem {
 	id: string;
@@ -64,6 +65,7 @@ const COPY = {
 			extensionTools: "Extension & MCP tools",
 			language: "Settings language",
 			cursorStyle: "Cursor style",
+			workingAnimation: "Working animation",
 			iconMode: "Icon mode",
 			cwd: "Working directory",
 			hostname: "Hostname",
@@ -97,6 +99,7 @@ const COPY = {
 			toolView: { native: "Native", compact: "Compact", minimal: "Minimal" },
 			languages: { en: "English", zh: "简体中文" },
 			cursorStyles: { block: "Block", bar: "Bar", barBlink: "Bar (blink)", underline: "Underline", underlineBlink: "Underline (blink)" },
+			workingAnimation: { default: "Default", waves: "Waves", "dna-helix": "DNA helix", snake: "Snake", "cylon-scanner": "Cylon scanner" },
 			icons: { auto: "Auto", nerd: "Nerd", unicode: "Unicode", ascii: "ASCII" },
 		},
 	},
@@ -128,6 +131,7 @@ const COPY = {
 			extensionTools: "包含扩展与 MCP 工具",
 			language: "界面语言",
 			cursorStyle: "光标样式",
+			workingAnimation: "工作动画",
 			iconMode: "图标模式",
 			cwd: "当前目录",
 			hostname: "主机名",
@@ -161,6 +165,7 @@ const COPY = {
 			toolView: { native: "原生", compact: "精简", minimal: "极简" },
 			languages: { en: "English", zh: "简体中文" },
 			cursorStyles: { block: "方块", bar: "竖线", barBlink: "闪烁竖线", underline: "下划线", underlineBlink: "闪烁下划线" },
+			workingAnimation: { default: "默认", waves: "波浪", "dna-helix": "DNA 双螺旋", snake: "蛇形", "cylon-scanner": "赛昂扫描仪" },
 			icons: { auto: "自动", nerd: "Nerd", unicode: "Unicode", ascii: "ASCII" },
 		},
 	},
@@ -202,6 +207,12 @@ function cycleCursorStyle(config: OpenTuiConfig): OpenTuiConfig {
 	const currentIdx = CURSOR_STYLES.indexOf(config.cursorStyle);
 	const next = CURSOR_STYLES[(currentIdx + 1) % CURSOR_STYLES.length]!;
 	return { ...config, cursorStyle: next };
+}
+
+function cycleWorkingAnimation(config: OpenTuiConfig): OpenTuiConfig {
+	const currentIdx = WORKING_ANIMATIONS.indexOf(config.workingAnimation);
+	const next = WORKING_ANIMATIONS[(currentIdx + 1) % WORKING_ANIMATIONS.length]! as WorkingAnimation;
+	return { ...config, workingAnimation: next };
 }
 
 function toggleTelemetry(config: OpenTuiConfig, key: keyof OpenTuiConfig["telemetry"]): OpenTuiConfig {
@@ -259,7 +270,10 @@ function buildIconsItems(config: OpenTuiConfig, copy: SettingsCopy): SettingGrou
 		},
 		{
 			label: copy.sections.editor,
-			items: [{ id: "cursorStyle", label: copy.labels.cursorStyle, currentValue: copy.values.cursorStyles[config.cursorStyle] }],
+			items: [
+				{ id: "cursorStyle", label: copy.labels.cursorStyle, currentValue: copy.values.cursorStyles[config.cursorStyle] },
+				{ id: "workingAnimation", label: copy.labels.workingAnimation, currentValue: copy.values.workingAnimation[config.workingAnimation] },
+			],
 		},
 	];
 }
@@ -375,6 +389,7 @@ function handleSettingChange(
 	if (tab === "icons") {
 		if (itemId === "mode") return cycleIconMode(config);
 		if (itemId === "cursorStyle") return cycleCursorStyle(config);
+		if (itemId === "workingAnimation") return cycleWorkingAnimation(config);
 	}
 	if (tab === "segments") {
 		return toggleSetting(config, itemId as keyof OpenTuiConfig["footerSegments"]);

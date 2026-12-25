@@ -147,6 +147,7 @@ export default function (pi: ExtensionAPI) {
 					render: footer.renderInline,
 				},
 				() => copyButtons?.editor,
+				() => config.workingAnimation,
 			);
 			copyButtons = installCopyButtons({
 				getTui: editor.getTui,

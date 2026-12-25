@@ -6,6 +6,7 @@ import {
 import type { Component, Container, EditorComponent, TUI } from "@earendil-works/pi-tui";
 import { compositeTuiLine, CURSOR_MARKER, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { CursorStyle } from "./config.ts";
+import { WORKING_ANIMATION_INTERVAL_MS, workingAnimationFrame, type WorkingAnimation } from "./working-animation.ts";
 import { handleCopyMouse, type CopyRegion, type EditorCopySupport } from "./copy-buttons.ts";
 import { findBottomBorderIndex, isEditorBorderLine, stripAnsi } from "./utils.ts";
 
@@ -28,6 +29,8 @@ const EDITOR_FRAME_HORIZONTAL_CHROME = EDITOR_FRAME_LEFT_INSET * 2;
 type EditorFactory = NonNullable<Parameters<ExtensionContext["ui"]["setEditorComponent"]>[0]>;
 
 interface WorkingStatusIndicator {
+	kind?: string;
+	frames?: unknown;
 	renderInBorder(width: number): string;
 	renderSpinnerInBorder(width: number): string;
 }
@@ -222,6 +225,9 @@ interface OpenTuiEditorOptions {
 	cursorStyle?: CursorStyle;
 	inlineFooter?: InlineFooterRenderer;
 	copyButtons?: () => EditorCopySupport | undefined;
+	workingAnimation?: () => WorkingAnimation;
+	paintWorking?: (text: string) => string;
+	now?: () => number;
 }
 
 /** Capabilities this decorator adds to the editor instance it wraps. */
@@ -253,6 +259,7 @@ interface EditorDecoration {
 	copySupport: EditorCopySupport | undefined;
 	copyRegion: CopyRegion | undefined;
 	indicator: WorkingStatusIndicator | undefined;
+	animationStartedAt: number | undefined;
 	baseRender: (width: number) => readonly string[];
 	framedWidth: number | undefined;
 	active: boolean;
@@ -304,7 +311,30 @@ function renderWithCursor(decoration: EditorDecoration, width: number): readonly
 	});
 }
 
-function renderFrame(decoration: EditorDecoration, width: number): readonly string[] {
+function renderWorkingIndicator(
+	decoration: EditorDecoration,
+	options: OpenTuiEditorOptions,
+): WorkingStatusIndicator | undefined {
+	const indicator = decoration.indicator;
+	const style = options.workingAnimation?.() ?? "default";
+	const animatable = indicator !== undefined
+		&& style !== "default"
+		&& indicator.kind === "working"
+		&& Array.isArray(indicator.frames) && indicator.frames.length > 1;
+	if (!animatable) {
+		decoration.animationStartedAt = undefined;
+		return indicator;
+	}
+	const now = options.now ?? (() => performance.now());
+	const startedAt = decoration.animationStartedAt ?? now();
+	decoration.animationStartedAt = startedAt;
+	const tick = Math.floor(Math.max(0, now() - startedAt) / WORKING_ANIMATION_INTERVAL_MS);
+	const paint = options.paintWorking ?? ((text: string) => text);
+	const render = (width: number) => paint(workingAnimationFrame(style, tick, width));
+	return { renderInBorder: render, renderSpinnerInBorder: render };
+}
+
+function renderFrame(decoration: EditorDecoration, width: number, indicator?: WorkingStatusIndicator): readonly string[] {
 	decoration.framedWidth = undefined;
 	decoration.copyRegion = undefined;
 	if (width < EDITOR_FRAME_HORIZONTAL_CHROME) return renderWithCursor(decoration, width);
@@ -325,8 +355,8 @@ function renderFrame(decoration: EditorDecoration, width: number): readonly stri
 	const renderInlineLine = (kind: "top" | "bottom", budget: number): InlineFooterLine | undefined =>
 		decoration.inlineFooter?.render(budget)?.[kind];
 	result.push(inlineFooter
-		? inlineBorder(width, "top", borderPaint, (budget) => renderInlineLine("top", budget), baseLines[0], decoration.indicator, topGaps)
-		: roundedBorder(width, "top", borderPaint, baseLines[0], decoration.indicator, topGaps));
+		? inlineBorder(width, "top", borderPaint, (budget) => renderInlineLine("top", budget), baseLines[0], indicator, topGaps)
+		: roundedBorder(width, "top", borderPaint, baseLines[0], indicator, topGaps));
 
 	for (let i = 1; i < bottomIdx; i++) {
 		const line = baseLines[i] ?? "";
@@ -387,6 +417,7 @@ export function decorateOpenTuiEditor<T extends FrameableEditor>(
 		copySupport: undefined,
 		copyRegion: undefined,
 		indicator: undefined,
+		animationStartedAt: undefined,
 		baseRender: editor.render.bind(editor),
 		framedWidth: undefined,
 		active: true,
@@ -418,6 +449,7 @@ export function decorateOpenTuiEditor<T extends FrameableEditor>(
 	patch("embedWorkingStatus", true);
 	patch("setWorkingStatusIndicator", (indicator) => {
 		if (!decoration.active) return baseSetWorkingStatus?.(indicator);
+		if (decoration.indicator !== indicator) decoration.animationStartedAt = undefined;
 		decoration.indicator = indicator;
 		tui.requestRender();
 	});
@@ -431,7 +463,7 @@ export function decorateOpenTuiEditor<T extends FrameableEditor>(
 		if (decoration.copySupport !== support) decoration.copySupport?.updateRegion(editor, undefined);
 		decoration.copySupport = support;
 		try {
-			return renderFrame(decoration, width);
+			return renderFrame(decoration, width, renderWorkingIndicator(decoration, options));
 		} finally {
 			support?.updateRegion(editor, decoration.copyRegion);
 		}
@@ -517,6 +549,7 @@ export function installEditor(
 	cursorStyle: CursorStyle = "block",
 	inlineFooter?: InlineFooterRenderer,
 	copyButtons?: () => EditorCopySupport | undefined,
+	workingAnimation?: () => WorkingAnimation,
 ) {
 	let activeTui: TUI | undefined;
 	let activeEditor: (FrameableEditor & OpenTuiEditorDecoration) | undefined;
@@ -596,7 +629,13 @@ export function installEditor(
 			// Capabilities alone do not guarantee that the first and bottom rows are replaceable borders.
 			if (bottom > 1 && isEditorBorderLine(lines[0] ?? "") && isEditorBorderLine(lines[bottom] ?? "")) {
 				previousHardwareCursor = tui.getShowHardwareCursor?.();
-				activeEditor = decorateOpenTuiEditor(editor, tui, { cursorStyle: currentCursorStyle, inlineFooter, copyButtons });
+				activeEditor = decorateOpenTuiEditor(editor, tui, {
+					cursorStyle: currentCursorStyle,
+					inlineFooter,
+					copyButtons,
+					workingAnimation,
+					paintWorking: (text) => ctx.ui.theme.fg("accent", text),
+				});
 			}
 		}
 		mountedRender = editor.render;

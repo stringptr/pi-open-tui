@@ -6,6 +6,7 @@ import test from "node:test";
 import { createEventBus, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type Component, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import { CURSOR_STYLES, DEFAULT_CONFIG, loadConfig, saveConfig, type OpenTuiConfig } from "../extensions/open-tui/config.ts";
+import { WORKING_ANIMATIONS } from "../extensions/open-tui/working-animation.ts";
 import { installEditor } from "../extensions/open-tui/editor.ts";
 import openTui, { getPendingUiChange } from "../extensions/open-tui/index.ts";
 import { registerSettingsCommand } from "../extensions/open-tui/settings-command.ts";
@@ -201,6 +202,30 @@ test("previews cursor styles from the Appearance tab", async () => {
 	await settings.waitForClose();
 	assert.equal(settings.isOverlayClosed(), true);
 	editor.cleanup();
+});
+
+test("cycles the working animation from the Appearance tab", async () => {
+	const config = structuredClone(DEFAULT_CONFIG);
+	const settings = await openSettings(config);
+	// Appearance → Icon mode → Cursor style → Working animation
+	settings.press("\t");
+	settings.press("\x1b[B", 2);
+	assert.match(selectedLine(settings.component), /Working animation/);
+	assert.match(selectedLine(settings.component), /Default/);
+	for (const expected of WORKING_ANIMATIONS.slice(1)) {
+		settings.component.handleInput("\r");
+		assert.equal(settings.getConfig().workingAnimation, expected);
+	}
+	settings.component.handleInput("\r");
+	assert.equal(settings.getConfig().workingAnimation, "default");
+
+	const zh = structuredClone(DEFAULT_CONFIG);
+	zh.settingsLanguage = "zh";
+	const zhSettings = await openSettings(zh);
+	zhSettings.press("\t");
+	zhSettings.press("\x1b[B", 2);
+	assert.match(selectedLine(zhSettings.component), /工作动画/);
+	assert.match(selectedLine(zhSettings.component), /默认/);
 });
 
 test("reconciles enabled changes with the installed UI", () => {
@@ -746,6 +771,7 @@ test("normalizes invalid settings values", (t) => {
 	writeFileSync(join(agentDir, "open-tui.json"), JSON.stringify({
 		settingsLanguage: "de",
 		cursorStyle: "invalid",
+		workingAnimation: "invalid",
 		footerCwdFormat: "invalid",
 		header: "no",
 		inlineFooter: "yes",
@@ -758,6 +784,7 @@ test("normalizes invalid settings values", (t) => {
 	const loaded = loadConfig();
 	assert.equal(loaded.settingsLanguage, "en");
 	assert.equal(loaded.cursorStyle, "block");
+	assert.equal(loaded.workingAnimation, "default");
 	assert.equal(loaded.footerCwdFormat, "auto");
 	assert.equal(loaded.header, true);
 	assert.equal(loaded.inlineFooter, false);
@@ -775,6 +802,16 @@ test("loads every supported cursor style", (t) => {
 	for (const cursorStyle of CURSOR_STYLES) {
 		writeFileSync(join(agentDir, "open-tui.json"), JSON.stringify({ cursorStyle }), "utf8");
 		assert.equal(loadConfig().cursorStyle, cursorStyle);
+	}
+});
+
+test("loads every supported working animation", (t) => {
+	const agentDir = temporaryDirectory(t, "pi-open-tui-");
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	for (const workingAnimation of WORKING_ANIMATIONS) {
+		writeFileSync(join(agentDir, "open-tui.json"), JSON.stringify({ workingAnimation }), "utf8");
+		assert.equal(loadConfig().workingAnimation, workingAnimation);
 	}
 });
 

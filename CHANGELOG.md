@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add a **Working animation** setting under **Appearance** with Waves, DNA helix, Snake, and Cylon scanner animations ported from pi-slate, rendered in the framed editor border while the agent works.
+
 ### Fixed
 
 - Stop `/open-tui` from replacing an `open-tui.json` that could not be read or parsed with default settings.

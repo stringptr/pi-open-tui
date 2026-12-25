@@ -45,6 +45,7 @@ A few behaviors worth noting:
 | `copyButtons` | `true` | Shows `[Copy]` buttons on code blocks, user messages, and nonempty input drafts in fullscreen mode |
 | `settingsLanguage` | `"en"` | `"en"` or `"zh"` — controls the `/open-tui` dialog language |
 | `cursorStyle` | `"block"` | `"block"`, `"bar"`, `"barBlink"`, `"underline"`, or `"underlineBlink"` (non-block styles require terminal cursor-shape support) |
+| `workingAnimation` | `"default"` | `"default"` (Pi's native indicator) or a pi-slate-style animation in the framed editor border: `"waves"`, `"dna-helix"`, `"snake"`, or `"cylon-scanner"` |
 | `icons.mode` | `"auto"` | `"auto"`, `"nerd"`, `"unicode"`, or `"ascii"` — see [Icons](#icons) |
 | `thinkingPeek.lines` | `1` | `0` (off), `1`, or `2` — live reasoning preview while Pi's Hide thinking is enabled |
 | `toolView.mode` | `"native"` | `"native"`, `"compact"`, or `"minimal"` — applied when Pi creates each tool row; `"minimal"` additionally folds consecutive intermediate tool calls (and hidden thinking placeholders) between visible assistant replies |
@@ -170,6 +171,7 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | `copyButtons` | `true` | 全屏模式下在代码块、用户消息和非空输入草稿上显示 `[Copy]` 按钮 |
 | `settingsLanguage` | `"en"` | `"en"` 或 `"zh"`，切换 `/open-tui` 界面的语言 |
 | `cursorStyle` | `"block"` | `"block"`、`"bar"`、`"barBlink"`、`"underline"` 或 `"underlineBlink"`（非块状样式需要终端支持光标形状控制） |
+| `workingAnimation` | `"default"` | `"default"`（Pi 原生指示器），或输入框边框里的 pi-slate 风格工作动画：`"waves"`、`"dna-helix"`、`"snake"`、`"cylon-scanner"` |
 | `icons.mode` | `"auto"` | `"auto"`、`"nerd"`、`"unicode"` 或 `"ascii"`，详见[图标](#图标) |
 | `thinkingPeek.lines` | `1` | `0`（关闭）、`1` 或 `2`，在 Pi 开启 Hide thinking 时实时预览推理尾行 |
 | `toolView.mode` | `"native"` | `"native"`、`"compact"` 或 `"minimal"`（界面显示为原生 / 精简 / 极简），在 Pi 创建每条工具行时决定渲染方式；`"minimal"` 额外将可见助手正文之间的连续工具调用与隐藏思考占位折叠为单行摘要 |
@@ -266,6 +268,7 @@ The complete default configuration is shared by both language references. Set `s
   "copyButtons": true,
   "settingsLanguage": "en",
   "cursorStyle": "block",
+  "workingAnimation": "default",
   "icons": {
     "mode": "auto"
   },

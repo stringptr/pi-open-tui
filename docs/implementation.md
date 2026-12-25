@@ -37,6 +37,8 @@ Editor factories registered via the current `ctx.ui.setEditorComponent()` API wo
 
 For cursor shapes, **Block** keeps the editor's native cursor behavior. **Bar**, **Bar (blink)**, **Underline**, and **Underline (blink)** enable the terminal's hardware cursor and emit cursor-shape escape sequences (requiring terminal support). Cleanup restores the previous hardware-cursor visibility.
 
+With `workingAnimation` set to `waves`, `dna-helix`, `snake`, or `cylon-scanner`, the top border replaces Pi's working-kind indicator with animation frames ported from pi-slate, painted in the theme accent color. Frames advance every 120 ms from elapsed time, and Pi's own working loader supplies the repaint ticks; the animation applies only when Pi passes a `working` indicator with multiple frames (otherwise Pi's original rendering is kept), and widths follow the available border budget (waves and helix stay 7 columns; snake grows up to 24, cylon up to 12).
+
 #### Responsive footer layout
 
 [footer.ts](../extensions/open-tui/footer.ts) and [utils.ts](../extensions/open-tui/utils.ts) fit segments against visible terminal width:
@@ -169,6 +171,8 @@ Python 版本检测要求 `ctx.isProjectTrusted()` 返回 `true`：
 通过当前 `ctx.ui.setEditorComponent()` 注册的编辑器工厂无论在 `pi-open-tui` 之前还是之后加载，都能正常配合。运行时替换的编辑器（包括来自新快捷键上下文的替换）会在挂载时自动装饰，临时对话框则保持原样。卸载清理时仅恢复仍归属 `pi-open-tui` 的方法，保留最新的工厂和后注册的包装层。注意：该加载顺序保证不涵盖顶栏/底栏替换，也不适用于绕过当前注册 API（如缓存旧 setter 或直接改写接口方法）的扩展。
 
 光标样式方面，**块（Block）** 沿用编辑器原生表现；**竖线（Bar）**、**竖线（闪）**、**下划线（Underline）** 与 **下划线（闪）** 会开启终端硬件光标并通过转义序列设置形状（需要终端支持），清理时恢复原有的硬件光标可见状态。
+
+当 `workingAnimation` 设为 `waves`、`dna-helix`、`snake` 或 `cylon-scanner` 时，输入框上边框会把 Pi 的 working 类指示器替换为移植自 pi-slate 的动画帧，并使用主题的强调色绘制。帧按经过时间每 120 毫秒推进，重绘节奏沿用 Pi 自身的工作加载器；仅当 Pi 传入带有多个帧的 `working` 指示器时才启用动画（否则保留 Pi 原始渲染），宽度随可用边框空间收缩（波浪与双螺旋固定 7 列，蛇形最多 24 列，赛昂扫描仪最多 12 列）。
 
 #### 自适应底栏排版
 

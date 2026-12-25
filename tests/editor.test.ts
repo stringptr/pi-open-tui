@@ -21,6 +21,7 @@ import { Container, TuiMainScreen, type EditorComponent, type EditorTheme, type 
 import { decorateOpenTuiEditor, installEditor, repaintAfterStreamWrites, type InlineFooterRenderer } from "../extensions/open-tui/editor.ts";
 import { OpenTuiHeader } from "../extensions/open-tui/header.ts";
 import type { CursorStyle } from "../extensions/open-tui/config.ts";
+import { waveFrame, type WorkingAnimation } from "../extensions/open-tui/working-animation.ts";
 import type { EditorCopySupport } from "../extensions/open-tui/copy-buttons.ts";
 import { installRealCopyButtons } from "./fixtures/copy-test-helpers.ts";
 import { stripAnsi } from "../extensions/open-tui/utils.ts";
@@ -49,6 +50,9 @@ function createOpenTuiEditor(options: {
 	cursorStyle?: CursorStyle;
 	inlineFooter?: InlineFooterRenderer;
 	copyButtons?: () => EditorCopySupport | undefined;
+	workingAnimation?: () => WorkingAnimation;
+	paintWorking?: (text: string) => string;
+	now?: () => number;
 } = {}) {
 	const hostTui = options.tui ?? tui;
 	const currentTheme = options.theme ?? editorTheme;
@@ -56,7 +60,14 @@ function createOpenTuiEditor(options: {
 	return decorateOpenTuiEditor(
 		new CustomEditor(hostTui, currentTheme, keybindings, { paddingX: 0 }),
 		hostTui,
-		{ cursorStyle: options.cursorStyle ?? "block", inlineFooter: options.inlineFooter, copyButtons: options.copyButtons },
+		{
+			cursorStyle: options.cursorStyle ?? "block",
+			inlineFooter: options.inlineFooter,
+			copyButtons: options.copyButtons,
+			workingAnimation: options.workingAnimation,
+			paintWorking: options.paintWorking,
+			now: options.now,
+		},
 	);
 }
 
@@ -120,6 +131,66 @@ test("embeds the working indicator in the editor top border", () => {
 	});
 
 	assert.match(stripAnsi(editor.render(40)[0] ?? ""), /^╭── ◐ working ─+╮$/);
+});
+
+test("renders the selected working animation in the editor top border", () => {
+	let tick = 0;
+	const editor = createOpenTuiEditor({
+		workingAnimation: () => "waves",
+		paintWorking: (text) => `<${text}>`,
+		now: () => tick,
+	});
+	editor.setWorkingStatusIndicator({
+		kind: "working",
+		frames: ["a", "b"],
+		renderInBorder: () => "◐ working",
+		renderSpinnerInBorder: () => "◐",
+	});
+
+	assert.ok(stripAnsi(editor.render(40)[0] ?? "").includes(`<${waveFrame(0)}>`));
+	tick = 120;
+	assert.ok(stripAnsi(editor.render(40)[0] ?? "").includes(`<${waveFrame(1)}>`));
+});
+
+test("renders the selected working animation in the inline footer border", () => {
+	const editor = createOpenTuiEditor({
+		workingAnimation: () => "waves",
+		now: () => 0,
+		inlineFooter: {
+			enabled: () => true,
+			render: () => ({
+				top: { left: "cwd", right: "context" },
+				bottom: { left: "model", right: "stats" },
+			}),
+		},
+	});
+	editor.setWorkingStatusIndicator({
+		kind: "working",
+		frames: ["a", "b"],
+		renderInBorder: () => "◐ working",
+		renderSpinnerInBorder: () => "◐",
+	});
+
+	const top = stripAnsi(editor.render(40)[0] ?? "");
+	assert.ok(top.includes(waveFrame(0)));
+	assert.ok(!top.includes("◐ working"));
+});
+
+test("keeps Pi's working indicator unless a multi-frame working animation is selected", () => {
+	for (const [style, kind, frames] of [
+		["default", "working", ["a", "b"]],
+		["waves", "bash", ["a", "b"]],
+		["waves", "working", ["a"]],
+	] as const) {
+		const editor = createOpenTuiEditor({ workingAnimation: () => style, now: () => 0 });
+		editor.setWorkingStatusIndicator({
+			kind,
+			frames,
+			renderInBorder: () => "◐ working",
+			renderSpinnerInBorder: () => "◐",
+		});
+		assert.ok(stripAnsi(editor.render(40)[0] ?? "").includes("◐ working"));
+	}
 });
 
 test("renders inline footer lines in the editor frame", () => {

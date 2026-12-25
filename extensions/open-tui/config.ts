@@ -4,6 +4,7 @@ import {
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { IconMode } from "./icons.ts";
+import { WORKING_ANIMATIONS, type WorkingAnimation } from "./working-animation.ts";
 
 export const CWD_FORMATS = ["auto", "basename", "full"] as const;
 export type CwdFormat = (typeof CWD_FORMATS)[number];
@@ -69,6 +70,7 @@ export interface OpenTuiConfig {
 	copyButtons: boolean;
 	settingsLanguage: SettingsLanguage;
 	cursorStyle: CursorStyle;
+	workingAnimation: WorkingAnimation;
 	icons: {
 		mode: IconMode;
 	};
@@ -86,6 +88,7 @@ export const DEFAULT_CONFIG: OpenTuiConfig = {
 	copyButtons: true,
 	settingsLanguage: "en",
 	cursorStyle: "block",
+	workingAnimation: "default",
 	icons: {
 		mode: "auto",
 	},
@@ -250,6 +253,9 @@ export function loadConfig(notify?: (msg: string, level: "warning" | "info") => 
 			}
 			if (!CURSOR_STYLES.includes(config.cursorStyle)) {
 				config.cursorStyle = DEFAULT_CONFIG.cursorStyle;
+			}
+			if (!(WORKING_ANIMATIONS as readonly string[]).includes(config.workingAnimation)) {
+				config.workingAnimation = DEFAULT_CONFIG.workingAnimation;
 			}
 			if (typeof config.thinkingPeek !== "object" || config.thinkingPeek === null || Array.isArray(config.thinkingPeek)) {
 				config.thinkingPeek = structuredClone(DEFAULT_CONFIG.thinkingPeek);

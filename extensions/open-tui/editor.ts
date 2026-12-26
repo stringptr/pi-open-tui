@@ -342,7 +342,7 @@ function renderWorkingIndicator(
 function renderFrame(decoration: EditorDecoration, width: number, indicator?: WorkingStatusIndicator): readonly string[] {
 	decoration.framedWidth = undefined;
 	decoration.copyRegion = undefined;
-	setEditorFrame(decoration.editor, undefined);
+	setEditorFrame(decoration.editor, undefined, false);
 	if (width < EDITOR_FRAME_HORIZONTAL_CHROME) return renderWithCursor(decoration, width);
 
 	const innerWidth = Math.max(0, width - EDITOR_FRAME_HORIZONTAL_CHROME);

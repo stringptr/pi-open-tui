@@ -50,6 +50,20 @@ interface HostOptions {
 	offset?: number;
 }
 
+interface EditorInternals {
+	state: { lines: string[]; cursorLine: number; cursorCol: number };
+	scrollOffset: number;
+}
+
+function editorInternals(editor: EditorComponent): EditorInternals {
+	// SAFETY: Pi's CustomEditor exposes these fields at runtime for viewport tests.
+	return editor as unknown as EditorInternals;
+}
+
+function wait(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function createFramedHost(t: TestContext, options: HostOptions = {}) {
 	const terminal = { columns: options.columns ?? 40, rows: options.rows ?? 12, write() {} } as unknown as Terminal;
 	const tui = new TuiAltScreen(terminal, false, undefined, { copyOnSelect: false });
@@ -163,4 +177,80 @@ test("passes selection through when the frame geometry is cleared", (t) => {
 	setEditorFrame(editor, undefined);
 	drag(internals, [2, 4], [6, 5]);
 	assert.match(internals.getActiveSelectionText() ?? "", /│/);
+});
+
+test("auto-scrolls up while dragging above the editor and stops inside", async (t) => {
+	const text = Array.from({ length: 12 }, (_, index) => `line${index}`).join("\n");
+	const { editor, internals } = createFramedHost(t, { rows: 12, text });
+	const state = editorInternals(editor);
+	assert.equal(state.scrollOffset, 7, "cursor at the end starts at the bottom viewport");
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 4, release: false });
+	internals.handleMouseEvent({ button: 32, x: 2, y: 1, release: false });
+	assert.equal(state.scrollOffset, 6, "scrolling starts immediately above the frame");
+	await wait(130);
+	const afterWait = state.scrollOffset;
+	assert.ok(afterWait < 6, "continues scrolling while the pointer stays above");
+	const selected = internals.getActiveSelectionText() ?? "";
+	assert.match(selected, /line6/);
+	assert.ok(!selected.includes("│"));
+
+	internals.handleMouseEvent({ button: 32, x: 2, y: 5, release: false });
+	const stoppedAt = state.scrollOffset;
+	await wait(120);
+	assert.equal(state.scrollOffset, stoppedAt, "stops scrolling when the pointer returns inside");
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 5, release: true });
+	await wait(80);
+	assert.equal(state.scrollOffset, stoppedAt, "release leaves scrolling stopped");
+});
+
+test("keeps drag state across editor renders during auto-scroll", async (t) => {
+	const text = Array.from({ length: 12 }, (_, index) => `line${index}`).join("\n");
+	const { tui, editor, internals } = createFramedHost(t, { rows: 12, text });
+	const state = editorInternals(editor);
+	state.state.cursorLine = 0;
+	state.state.cursorCol = 0;
+	tui.renderNow();
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 4, release: false });
+	tui.renderNow();
+	internals.handleMouseEvent({ button: 32, x: 2, y: 10, release: false });
+	assert.equal(state.scrollOffset, 1, "press render does not cancel the drag state");
+	tui.renderNow();
+	await wait(130);
+	const afterWait = state.scrollOffset;
+	assert.ok(afterWait > 1, "scroll render does not cancel the auto-scroll timer");
+	tui.renderNow();
+	assert.equal(state.scrollOffset, afterWait, "rendering keeps the viewport lock");
+	assert.match(internals.getActiveSelectionText() ?? "", /line1/);
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 10, release: true });
+	assert.equal(Object.getOwnPropertyDescriptor(editor, "scrollOffset")?.get, undefined);
+});
+
+test("auto-scrolls down while dragging below the editor and releases the viewport lock", async (t) => {
+	const text = Array.from({ length: 12 }, (_, index) => `line${index}`).join("\n");
+	const { tui, editor, internals } = createFramedHost(t, { rows: 12, text });
+	const state = editorInternals(editor);
+	state.state.cursorLine = 0;
+	state.state.cursorCol = 0;
+	tui.renderNow();
+	assert.equal(state.scrollOffset, 0);
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 4, release: false });
+	internals.handleMouseEvent({ button: 32, x: 2, y: 10, release: false });
+	assert.equal(state.scrollOffset, 1, "scrolling starts immediately below the frame");
+	await wait(130);
+	const afterWait = state.scrollOffset;
+	assert.ok(afterWait > 1, "continues scrolling while the pointer stays below");
+	const selected = internals.getActiveSelectionText() ?? "";
+	assert.match(selected, /line1/);
+	assert.ok(!selected.includes("│"));
+
+	internals.handleMouseEvent({ button: 0, x: 2, y: 10, release: true });
+	const stoppedAt = state.scrollOffset;
+	assert.equal(Object.getOwnPropertyDescriptor(editor, "scrollOffset")?.get, undefined, "release restores the editor viewport");
+	await wait(120);
+	assert.equal(state.scrollOffset, stoppedAt, "release stops auto-scrolling outside the editor");
 });

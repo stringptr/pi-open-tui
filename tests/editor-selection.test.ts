@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
+	Container,
 	type EditorComponent,
 	type EditorTheme,
 	HStack,
@@ -73,13 +74,15 @@ function createFramedHost(t: TestContext, options: HostOptions = {}) {
 	t.after(() => handle.cleanup());
 	assert.ok(editor);
 	editor.setText(options.text ?? "hello\nworld");
+	const editorContainer = new Container();
+	editorContainer.addChild(editor);
 	const outside: Component = { render: () => ["outside text"], invalidate() {} };
 	const offset = options.offset;
 	const root: Component = offset === undefined
-		? new VStack([new Spacer(1), outside, new Spacer(1), editor])
+		? new VStack([new Spacer(1), outside, new Spacer(1), editorContainer])
 		: new HStack([
 			{ component: { render: (width: number) => Array(4).fill("L".repeat(Math.max(0, width))), invalidate() {} }, basis: offset, minSize: offset },
-			editor,
+			editorContainer,
 		]);
 	tui.setLayoutRoot(root);
 	tui.renderNow();

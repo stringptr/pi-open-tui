@@ -390,9 +390,15 @@ function renderFrame(decoration: EditorDecoration, width: number, indicator?: Wo
 			break;
 		}
 	}
-	setEditorFrame(decoration.editor, { width, bottomIdx, inset: EDITOR_FRAME_LEFT_INSET });
+	const finalLines = result.map((line) => truncateToWidth(line, width, ""));
+	setEditorFrame(decoration.editor, {
+		width,
+		bottomIdx,
+		inset: EDITOR_FRAME_LEFT_INSET,
+		lines: finalLines.slice(0, bottomIdx + 1).map(stripAnsi),
+	});
 	decoration.framedWidth = width;
-	return result.map((line) => truncateToWidth(line, width, ""));
+	return finalLines;
 }
 
 /**

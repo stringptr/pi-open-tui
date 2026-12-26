@@ -9,6 +9,7 @@ export interface EditorFrameGeometry {
 	width: number;
 	bottomIdx: number;
 	inset: number;
+	lines: readonly string[];
 }
 
 interface SelectionPoint {
@@ -23,15 +24,12 @@ interface SelectionRange {
 	end: SelectionPoint;
 }
 
-interface LayoutBox {
-	component?: unknown;
-	rect?: { x: number; y: number; width: number; height: number };
-	children?: readonly LayoutBox[];
-	lineOffset?: number;
+interface FrameLocation {
+	top: number;
+	left: number;
 }
 
 interface AltScreenHost {
-	currentLayout?: { root?: LayoutBox };
 	previousScreen?: readonly string[];
 	getSelectionBounds?: () => SelectionRange | undefined;
 	getSelectionSourceLine?: (point: { row: number; col: number }) => string;
@@ -57,40 +55,67 @@ export function setEditorFrame(editor: unknown, frame: EditorFrameGeometry | und
 	else FRAMES.delete(editor);
 }
 
-function findFrameBox(host: AltScreenHost): { box: LayoutBox; geometry: EditorFrameGeometry } | undefined {
-	const root = host.currentLayout?.root;
-	if (!root || FRAMES.size === 0) return undefined;
-	const pending: LayoutBox[] = [root];
-	while (pending.length > 0) {
-		const box = pending.pop()!;
-		const geometry = box.component && typeof box.component === "object" ? FRAMES.get(box.component) : undefined;
-		if (geometry && box.rect) return { box, geometry };
-		if (box.children) for (const child of box.children) pending.push(child);
+function locateFrame(
+	host: AltScreenHost,
+	geometry: EditorFrameGeometry,
+	selection?: SelectionRange,
+): FrameLocation | undefined {
+	const screen = host.previousScreen;
+	if (!screen || geometry.lines.length === 0) return undefined;
+	const first = geometry.lines[0]!;
+	if (!first) return undefined;
+	let fallback: FrameLocation | undefined;
+	for (let top = 0; top + geometry.lines.length <= screen.length; top++) {
+		const plain = stripTerminalSequences(screen[top] ?? "");
+		for (let left = plain.indexOf(first); left >= 0; left = plain.indexOf(first, left + 1)) {
+			let matches = true;
+			for (let index = 1; index < geometry.lines.length; index++) {
+				const rowPlain = stripTerminalSequences(screen[top + index] ?? "");
+				if (!rowPlain.startsWith(geometry.lines[index]!, left)) {
+					matches = false;
+					break;
+				}
+			}
+			if (!matches) continue;
+			const location = { top, left };
+			if (!selection) return location;
+			if (top <= selection.end.row && top + geometry.lines.length - 1 >= selection.start.row) return location;
+			fallback ??= location;
+		}
 	}
-	return undefined;
+	return fallback;
 }
 
-function frameRole(box: LayoutBox, geometry: EditorFrameGeometry, row: number): FrameRole {
-	const rect = box.rect!;
-	if (row < rect.y || row >= rect.y + rect.height) return "outside";
-	const offset = typeof box.lineOffset === "number" ? box.lineOffset : 0;
-	const index = row - rect.y + offset;
+function frameRole(location: FrameLocation, geometry: EditorFrameGeometry, row: number): FrameRole {
+	const index = row - location.top;
+	if (index < 0 || index >= geometry.lines.length) return "outside";
 	if (index === 0) return "top";
 	if (index === geometry.bottomIdx) return "bottom";
 	if (index > 0 && index < geometry.bottomIdx) return "body";
 	return "outside";
 }
 
+function findFrameRow(
+	host: AltScreenHost,
+	selection: SelectionRange,
+	row: number,
+): { location: FrameLocation; geometry: EditorFrameGeometry } | undefined {
+	for (const geometry of FRAMES.values()) {
+		const location = locateFrame(host, geometry, selection);
+		if (location && frameRole(location, geometry, row) !== "outside") return { location, geometry };
+	}
+	return undefined;
+}
+
 function clampBody(
 	columns: { start: number; end: number },
-	box: LayoutBox,
+	location: FrameLocation,
 	geometry: EditorFrameGeometry,
 	minColumn: number,
 	maxColumn: number,
 ): { start: number; end: number } {
-	const rect = box.rect!;
-	const start = Math.max(columns.start, rect.x + geometry.inset);
-	const end = Math.min(columns.end, rect.x + rect.width - geometry.inset);
+	const start = Math.max(columns.start, location.left + geometry.inset);
+	const end = Math.min(columns.end, location.left + geometry.width - geometry.inset);
 	const clampedStart = Math.max(minColumn, start);
 	const clampedEnd = Math.min(maxColumn, end);
 	return clampedEnd <= clampedStart ? { start: 0, end: 0 } : { start: clampedStart, end: clampedEnd };
@@ -121,30 +146,37 @@ function installWrappers(): () => void {
 	) {
 		const base = originalColumns.call(this, line, row, selection, minColumn, maxColumn);
 		if (!selection || selection.start?.scrollView) return base;
-		const match = findFrameBox(this);
+		const match = findFrameRow(this, selection, row);
 		if (!match) return base;
-		const role = frameRole(match.box, match.geometry, row);
+		const role = frameRole(match.location, match.geometry, row);
 		if (role === "top" || role === "bottom") return { start: 0, end: 0 };
 		if (role !== "body") return base;
-		return clampBody(base, match.box, match.geometry, minColumn, maxColumn);
+		return clampBody(base, match.location, match.geometry, minColumn, maxColumn);
 	};
 
 	const getActiveSelectionText: AltScreenHost["getActiveSelectionText"] = function (this: AltScreenHost) {
 		const selection = this.getSelectionBounds?.();
 		if (!selection || selection.start?.scrollView) return originalText.call(this);
-		const match = findFrameBox(this);
-		if (!match) return originalText.call(this);
-		let touches = false;
-		for (let row = selection.start.row; row <= selection.end.row; row++) {
-			if (frameRole(match.box, match.geometry, row) !== "outside") {
-				touches = true;
+		let match: { location: FrameLocation; geometry: EditorFrameGeometry } | undefined;
+		for (const geometry of FRAMES.values()) {
+			const location = locateFrame(this, geometry, selection);
+			if (!location) continue;
+			let touches = false;
+			for (let row = selection.start.row; row <= selection.end.row; row++) {
+				if (frameRole(location, geometry, row) !== "outside") {
+					touches = true;
+					break;
+				}
+			}
+			if (touches) {
+				match = { location, geometry };
 				break;
 			}
 		}
-		if (!touches) return originalText.call(this);
+		if (!match) return originalText.call(this);
 		const lines: string[] = [];
 		for (let row = selection.start.row; row <= selection.end.row; row++) {
-			const role = frameRole(match.box, match.geometry, row);
+			const role = frameRole(match.location, match.geometry, row);
 			if (role === "top" || role === "bottom") continue;
 			const line = selectionSourceLine(this, row);
 			const columns = this.getSelectionColumns(line, row, selection);

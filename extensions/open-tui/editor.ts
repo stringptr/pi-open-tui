@@ -8,6 +8,7 @@ import { compositeTuiLine, CURSOR_MARKER, truncateToWidth, visibleWidth } from "
 import type { CursorStyle } from "./config.ts";
 import { WORKING_ANIMATION_INTERVAL_MS, workingAnimationFrame, type WorkingAnimation } from "./working-animation.ts";
 import { handleCopyMouse, type CopyRegion, type EditorCopySupport } from "./copy-buttons.ts";
+import { installEditorSelectionHooks, setEditorFrame } from "./editor-selection.ts";
 import { findBottomBorderIndex, isEditorBorderLine, stripAnsi } from "./utils.ts";
 
 function fillLine(content: string, width: number): string {
@@ -87,13 +88,17 @@ function hiddenThinkingTextWidth(width: number, outputPad: unknown): number {
 	return Math.max(1, width - paddingX * 2);
 }
 
+const ESC = String.fromCharCode(0x1b);
+const BEL = String.fromCharCode(0x07);
 // pi-tui's renderFakeCursor() markers (FAKE_CURSOR_START/END, not exported). Truncation can drop the end marker.
-const FAKE_CURSOR = /\x1b_pi:fc\x07([\s\S]*?)(?:\x1b_pi:\/fc\x07|$)/g;
+const FAKE_CURSOR = new RegExp(`${ESC}_pi:fc${BEL}([\\s\\S]*?)(?:${ESC}_pi:/fc${BEL}|$)`, "g");
+const ANSI_SUFFIX = new RegExp(`(?:${ESC}\\[[0-?]*[ -/]*[@-~])+$`);
 
 function removeSoftwareCursor(line: string, cursorMarker = ""): string {
+	let marker = cursorMarker;
 	return line.replace(FAKE_CURSOR, (_match, cursor: string) => {
-		const replacement = `${cursorMarker}${cursor}`;
-		cursorMarker = "";
+		const replacement = `${marker}${cursor}`;
+		marker = "";
 		return replacement;
 	});
 }
@@ -173,7 +178,7 @@ function roundedBorder(
 }
 
 function trimTrailingSpaces(text: string): string {
-	const ansiSuffix = text.match(/(?:\x1b\[[0-?]*[ -/]*[@-~])+$/)?.[0] ?? "";
+	const ansiSuffix = text.match(ANSI_SUFFIX)?.[0] ?? "";
 	const content = ansiSuffix ? text.slice(0, -ansiSuffix.length) : text;
 	return `${content.replace(/ +$/, "")}${ansiSuffix}`;
 }
@@ -337,6 +342,7 @@ function renderWorkingIndicator(
 function renderFrame(decoration: EditorDecoration, width: number, indicator?: WorkingStatusIndicator): readonly string[] {
 	decoration.framedWidth = undefined;
 	decoration.copyRegion = undefined;
+	setEditorFrame(decoration.editor, undefined);
 	if (width < EDITOR_FRAME_HORIZONTAL_CHROME) return renderWithCursor(decoration, width);
 
 	const innerWidth = Math.max(0, width - EDITOR_FRAME_HORIZONTAL_CHROME);
@@ -384,6 +390,7 @@ function renderFrame(decoration: EditorDecoration, width: number, indicator?: Wo
 			break;
 		}
 	}
+	setEditorFrame(decoration.editor, { width, bottomIdx, inset: EDITOR_FRAME_LEFT_INSET });
 	decoration.framedWidth = width;
 	return result.map((line) => truncateToWidth(line, width, ""));
 }
@@ -402,6 +409,7 @@ export function decorateOpenTuiEditor<T extends FrameableEditor>(
 	if (existing) return editor as T & OpenTuiEditorDecoration;
 
 	const decorated = editor as FrameableEditor & OpenTuiEditorDecoration;
+	const releaseSelectionHooks = installEditorSelectionHooks();
 	const restore: (() => void)[] = [];
 	const baseHandleMouse = editor.handleMouse.bind(editor);
 	const baseSetPaddingX = editor.setPaddingX.bind(editor);
@@ -426,6 +434,8 @@ export function decorateOpenTuiEditor<T extends FrameableEditor>(
 			decoration.active = false;
 			decoration.copySupport?.updateRegion(editor, undefined);
 			decoration.copyRegion = undefined;
+			setEditorFrame(editor, undefined);
+			releaseSelectionHooks();
 			for (const undo of restore) undo();
 			baseSetPaddingX(padding);
 			DECORATIONS.delete(editor);
